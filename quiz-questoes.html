@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quiz - Estilo Cebraspe (por Tema)</title>
+  <style>
+    :root{
+      --bg:#0f172a; --fg:#e5e7eb; --muted:#94a3b8; --card:#111827; --line:#1f2937; --brand:#10b981;
+    }
+    *{ box-sizing: border-box; }
+    html, body { height:100%; }
+    body{
+      margin:0;
+      background: linear-gradient(180deg,#0b1220,#0f172a);
+      color: var(--fg);
+      font-family: system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    }
+    /* cabeçalho alinhado ao app */
+    header{
+      position: sticky; top: 0; z-index: 10;
+      padding: 10px 14px;
+      background: #0b1220cc;
+      border-bottom: 1px solid var(--line);
+      display:flex; gap:10px; align-items:center
+    }
+    main{ padding:20px; }
+
+    /* link de voltar com “cara” de botão escuro */
+    .back{
+      display:inline-block;
+      padding:8px 12px;
+      border-radius:10px;
+      border:1px solid #2c364a;
+      background:#0c1423;
+      color:#e5e7eb;
+      text-decoration:none;
+      cursor:pointer;
+    }
+
+    h1 { display: flex; align-items: center; gap: 10px; margin:0 0 16px }
+    .question { margin: 16px 0 20px; font-size: 22px; }
+    .feedback { margin-top: 10px; font-weight: 700; font-size: 22px; color: var(--fg); }
+
+    /* bloco de controles no estilo “card” escuro */
+    #controls{
+      margin-bottom:20px;
+      background: var(--card);
+      border:1px solid var(--line);
+      border-radius:16px;
+      padding:14px;
+    }
+    label{ color: var(--muted); }
+    select, input[type=file]{
+      color: var(--fg);
+      background:#0b1220;
+      border:1px solid #2c364a;
+      border-radius:10px;
+      padding:8px 10px;
+    }
+    #controls button,
+    #nextQuestion{
+      padding:8px 12px;
+      border-radius:10px;
+      border:1px solid #2c364a;
+      background:#0c1423;
+      color:#e5e7eb;
+      cursor:pointer;
+    }
+
+    /* ===== Botões Certo/Errado maiores ===== */
+    #btnCerto,
+    #btnErrado{
+      padding: 10px 18px;
+      font-size: 1rem;
+      border-radius: 10px;
+      border-width: 2px;
+      min-width: 150px;
+    }
+    /* mantém as cores de feedback */
+    #btnCerto { background-color:#d4edda; color:#155724; border: 1px solid #c3e6cb; }
+    #btnErrado{ background-color:#f8d7da; color:#721c24; border: 1px solid #f5c6cb; }
+
+    /* espaçamento entre botões de resposta */
+    .buttons{ display:flex; gap:12px; flex-wrap:wrap; }
+
+    /* container do quiz como “card” */
+    #quizContainer{
+      background: var(--card);
+      border:1px solid var(--line);
+      border-radius:16px;
+      padding:16px;
+    }
+
+    @media (max-width: 640px){
+      .buttons button{ width:100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="back" href="./aplicativo_estudo.html">◀ Voltar ao início</a>
+    <strong>Quiz – Estilo Cebraspe (Certo ou Errado)</strong>
+  </header>
+
+  <main>
+    <h1>
+      Quiz – Estilo Cebraspe (Certo ou Errado)
+      <button id="deleteTheme">Excluir o tema</button>
+    </h1>
+
+    <div id="controls">
+      <p>
+        <label for="pdfFilesInput">Carregue os arquivos PDF (um ou mais):</label>
+        <input type="file" id="pdfFilesInput" accept="application/pdf" multiple />
+      </p>
+      <p>
+        <label for="pdfFolderInput">Ou carregue uma pasta com PDFs:</label>
+        <input type="file" id="pdfFolderInput" accept="application/pdf" multiple webkitdirectory />
+      </p>
+      <p>
+        <label for="themeSelector">Selecione o tema:</label>
+        <select id="themeSelector">
+          <option value="Geral">Geral</option>
+        </select>
+        <button id="toggleFont">Aumentar/Diminuir a fonte</button>
+      </p>
+      <button id="loadDefault">Carregar questões</button>
+      <button id="skipQuestion">Próxima questão</button>
+      <button id="endQuiz">Concluir o quiz</button>
+    </div>
+
+    <div id="quizContainer" style="display:none;">
+      <div id="questionContainer" class="question"></div>
+      <div class="buttons">
+        <button id="btnCerto">Certo</button>
+        <button id="btnErrado">Errado</button>
+      </div>
+      <div id="feedback" class="feedback"></div>
+      <button id="nextQuestion" style="display:none;">Próxima questão</button>
+    </div>
+  </main>
+
+  <!-- PDF.js (mesma versão usada antes no quiz) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.14.305/pdf.min.js"></script>
+
+  <script>
+    /* ====== Base de questões padrão (fallback) por Tema ====== */
+    const defaultQuestions = [
+      { question: "A representação fidedigna é alcançada quando a informação é completa, neutra e isenta de erro.", correct: true,  explanation: "Completude, neutralidade e ausência de erro compõem a representação fidedigna (CPC 00)." },
+      { question: "A materialidade é uma característica qualitativa fundamental.",                                   correct: false, explanation: "Materialidade é aspecto da relevância; não é característica qualitativa por si só." },
+      { question: "A prudência permite que os ativos sejam subavaliados para garantir maior segurança.",             correct: false, explanation: "Prudência é cautela neutra; não autoriza distorções deliberadas." },
+      { question: "Comparabilidade e tempestividade são características qualitativas fundamentais.",                  correct: false, explanation: "São características de melhoria. As fundamentais são relevância e fidedignidade." },
+      { question: "Capacidade de verificação é sinônimo de representação fidedigna.",                                correct: false, explanation: "Ajuda a assegurar fidedignidade, mas não a substitui." },
+      { question: "A informação tempestiva é aquela entregue a tempo de influenciar decisões.",                      correct: true,  explanation: "Precisa chegar a tempo para ser útil." }
+    ];
+    const defaultQuestionsByTheme = { "Geral": defaultQuestions };
+
+    /* ====== Estado do quiz ====== */
+    let questions = [];
+    let currentQuestionIndex = 0;
+    let correctCount = 0;
+    let wrongCount = 0;
+
+    // Agora tudo por TEMA
+    let pdfQuestionsByTheme = {};
+    let usingPdf = false;
+
+    /* ====== Elementos ====== */
+    const pdfFilesInput     = document.getElementById("pdfFilesInput");
+    const pdfFolderInput    = document.getElementById("pdfFolderInput");
+    const quizContainer     = document.getElementById("quizContainer");
+    const questionContainer = document.getElementById("questionContainer");
+    const feedbackContainer = document.getElementById("feedback");
+    const btnCerto          = document.getElementById("btnCerto");
+    const btnErrado         = document.getElementById("btnErrado");
+    const nextQuestionBtn   = document.getElementById("nextQuestion");
+    const loadDefaultBtn    = document.getElementById("loadDefault");
+    const themeSelector     = document.getElementById("themeSelector");
+    const deleteThemeBtn    = document.getElementById("deleteTheme");
+    const skipQuestionBtn   = document.getElementById("skipQuestion");
+    const endQuizBtn        = document.getElementById("endQuiz");
+    const toggleFontBtn     = document.getElementById("toggleFont");
+
+    /* ====== Preferências vindas do index.html (somente TEMA) ====== */
+    const params = new URLSearchParams(location.search);
+    const wantedTheme = (params.get('tema') || localStorage.getItem('quizSelectedTheme') || '').trim();
+    const autoStartQS = params.get('autostart') === '1'; // opcional
+
+    /* ====== Util ====== */
+    function ensureOption(select, value, label){
+      if (!value) return;
+      const exists = [...select.options].some(o => o.value === value);
+      if (!exists){
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = label || value;
+        select.appendChild(opt);
+      }
+    }
+    function preselectWantedTheme(){
+      if (!wantedTheme) return;
+      ensureOption(themeSelector, wantedTheme, wantedTheme);
+      themeSelector.value = wantedTheme;
+    }
+
+    /* ====== Fonte maior/menor ====== */
+    (function(){
+      let currentFontSize = 22;
+      toggleFontBtn.addEventListener("click", () => {
+        currentFontSize = currentFontSize === 22 ? 26 : 22;
+        questionContainer.style.fontSize = currentFontSize + "px";
+        feedbackContainer.style.fontSize = currentFontSize + "px";
+      });
+    })();
+
+    /* ====== Embaralhar ====== */
+    function shuffleArray(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+
+    /* ====== Migração opcional (de Subject -> Theme), se existir dado antigo ====== */
+    (function migrateIfNeeded(){
+      try{
+        const hasNew = localStorage.getItem('pdfQuestionsByTheme');
+        if (!hasNew){
+          const old = localStorage.getItem('pdfQuestionsBySubject');
+          if (old){
+            const oldObj = JSON.parse(old);
+            // Copia chaves antigas como se fossem temas
+            localStorage.setItem('pdfQuestionsByTheme', JSON.stringify(oldObj));
+          }
+        }
+      }catch(e){}
+    })();
+
+    /* ====== Storage de questões por TEMA ====== */
+    function loadStoredQuestions() {
+      const stored = localStorage.getItem('pdfQuestionsByTheme');
+      if (stored) {
+        try {
+          pdfQuestionsByTheme = JSON.parse(stored);
+          const themes = Object.keys(pdfQuestionsByTheme);
+          if (themes.length > 0) {
+            usingPdf = true;
+            updateThemeDropdown(themes);
+          }
+        } catch(e){}
+      }
+      // após construir/atualizar o dropdown, pré-seleciona o tema desejado
+      preselectWantedTheme();
+      // se quiser iniciar automaticamente:
+      if (autoStartQS && (usingPdf || defaultQuestionsByTheme[wantedTheme])) {
+        startFromCurrentSelection();
+      }
+    }
+
+    function saveQuestionsToStorage() {
+      try{ localStorage.setItem('pdfQuestionsByTheme', JSON.stringify(pdfQuestionsByTheme)); }catch(e){}
+    }
+
+    function updateThemeDropdown(themeList) {
+      themeSelector.innerHTML = "";
+      themeList.forEach(t => {
+        let option = document.createElement("option");
+        option.value = t;
+        option.textContent = t;
+        themeSelector.appendChild(option);
+      });
+      // Garante que o tema vindo do app apareça, mesmo sem PDF ainda
+      if (wantedTheme && !themeList.includes(wantedTheme)) {
+        ensureOption(themeSelector, wantedTheme, wantedTheme);
+      }
+      // Garante pelo menos "Geral"
+      ensureOption(themeSelector, "Geral", "Geral");
+    }
+
+    /* ====== Parse de texto extraído do PDF ====== */
+    function extractQuestionsFromText(text) {
+      // Remove eventual cabeçalho repetido
+      text = text.replace(/Quiz Estilo Cebraspe.*(?:\r?\n)+/i, "");
+      // Divide blocos iniciados por parênteses vazios "()"
+      const blocks = text.split(/(?=\(\s*\))/);
+      const questionsArray = [];
+      blocks.forEach(block => {
+        block = block.trim();
+        if (!block) return;
+        const lines = block.split(/\r?\n/).map(line => line.trim()).filter(line => line !== "");
+        const answerIndex = lines.findIndex(line => /^[^A-Za-z0-9]*(Certo|Errado)/i.test(line));
+        if (answerIndex === -1) return;
+
+        let questionText = lines.slice(0, answerIndex).join(" ").trim();
+        questionText = questionText.replace(/^\((.*)\)$/, "$1").trim();
+
+        let answerText = lines.slice(answerIndex).join(" ").trim();
+        const answerMatch = answerText.match(/^[^A-Za-z0-9]*(Certo|Errado)[\s—-]+(.*)/i);
+        if (!answerMatch) return;
+
+        const isCorrect = answerMatch[1].toLowerCase() === "certo";
+        let explanation = answerMatch[2].trim();
+
+        if (questionText === "") { questionText = explanation; explanation = ""; }
+
+        questionsArray.push({ question: questionText, correct: isCorrect, explanation: explanation });
+      });
+      return questionsArray;
+    }
+
+    /* ====== Descobrir o TEMA a partir do nome do PDF ====== */
+    function inferThemeNameFromFileName(fileName){
+      // 1) Se tiver "(Algo)" usa o conteúdo dos parênteses como Tema
+      const m = fileName.match(/\(([^)]+)\)/);
+      if (m && m[1]) return m[1].trim();
+
+      // 2) Caso contrário, tira a extensão, limpa números finais e prefixos comuns
+      return fileName
+        .replace(/^Quest(ões|oes)\s*(da|do)?\s*(tema|matéria|materia|assunto)\s*(de|do|da)?\s*/i, "")
+        .replace(/\.pdf$/i, "")
+        .replace(/\s*\d+$/, "")
+        .trim();
+    }
+
+    /* ====== Processamento de PDFs (por TEMA) ====== */
+    function handlePdfFiles(files) {
+      if (!files.length) { alert("Por favor, carregue pelo menos um arquivo PDF."); return; }
+
+      let pdfFileCount = 0;
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (file && (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"))) pdfFileCount++;
+      }
+      if (pdfFileCount === 0) { alert("Nenhum arquivo PDF encontrado."); return; }
+
+      let processedCount = 0;
+      const totalFiles = files.length;
+
+      for (let i = 0; i < totalFiles; i++) {
+        const file = files[i];
+        if (!file || !(file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"))) continue;
+
+        const fileName  = file.name;
+        const themeName = inferThemeNameFromFileName(fileName) || "Geral";
+
+        const fileReader = new FileReader();
+        fileReader.onload = function() {
+          const typedarray = new Uint8Array(this.result);
+          pdfjsLib.getDocument(typedarray).promise.then(pdf => {
+            let maxPages = pdf.numPages;
+            let pagePromises = [];
+            for (let j = 1; j <= maxPages; j++) {
+              let pagePromise = pdf.getPage(j).then(page => {
+                return page.getTextContent().then(textContent => {
+                  let pageText = "";
+                  textContent.items.forEach(item => { pageText += item.str + "\n"; });
+                  return pageText;
+                });
+              });
+              pagePromises.push(pagePromise);
+            }
+            Promise.all(pagePromises).then(pagesText => {
+              let fullText = pagesText.join("\n");
+              const questionsFromPdf = extractQuestionsFromText(fullText);
+              if (questionsFromPdf.length === 0) {
+                alert("Nenhuma questão encontrada no PDF para o tema: " + themeName);
+              } else {
+                if (pdfQuestionsByTheme.hasOwnProperty(themeName)) {
+                  if (!pdfQuestionsByTheme[themeName].files?.includes(fileName)) {
+                    pdfQuestionsByTheme[themeName].questions = pdfQuestionsByTheme[themeName].questions.concat(questionsFromPdf);
+                    (pdfQuestionsByTheme[themeName].files ||= []).push(fileName);
+                  }
+                } else {
+                  pdfQuestionsByTheme[themeName] = { questions: questionsFromPdf, files: [fileName] };
+                }
+              }
+              const allThemes = Object.keys(pdfQuestionsByTheme);
+              updateThemeDropdown(allThemes);
+              usingPdf = allThemes.length > 0;
+              saveQuestionsToStorage();
+
+              processedCount++;
+              if (processedCount === pdfFileCount) { alert("Todos os arquivos PDF foram processados com sucesso."); }
+
+              // mantém a seleção desejada após atualizar o dropdown
+              preselectWantedTheme();
+            });
+          });
+        };
+        fileReader.readAsArrayBuffer(file);
+      }
+    }
+
+    /* ====== Handlers de UI ====== */
+    pdfFilesInput.addEventListener("change", (e)=>handlePdfFiles(e.target.files));
+    pdfFolderInput.addEventListener("change", (e)=>handlePdfFiles(e.target.files));
+
+    document.getElementById("loadDefault").addEventListener("click", startFromCurrentSelection);
+
+    function startFromCurrentSelection(){
+      const theme = themeSelector.value;
+
+      if (usingPdf) {
+        if (pdfQuestionsByTheme[theme] && pdfQuestionsByTheme[theme].questions.length > 0) {
+          questions = shuffleArray(pdfQuestionsByTheme[theme].questions);
+          startQuiz();
+        } else {
+          alert("Nenhuma questão encontrada para o tema selecionado nos PDFs.");
+        }
+      } else {
+        if (defaultQuestionsByTheme[theme]) {
+          questions = shuffleArray(defaultQuestionsByTheme[theme]);
+          startQuiz();
+        } else if (defaultQuestionsByTheme["Geral"]) {
+          themeSelector.value = "Geral";
+          questions = shuffleArray(defaultQuestionsByTheme["Geral"]);
+          startQuiz();
+        } else {
+          alert("Nenhuma questão encontrada para o tema selecionado.");
+        }
+      }
+    }
+
+    skipQuestionBtn.addEventListener("click", () => {
+      if (quizContainer.style.display !== "none") {
+        currentQuestionIndex++;
+        if (currentQuestionIndex < questions.length) {
+          btnCerto.disabled = false;
+          btnErrado.disabled = false;
+          showQuestion();
+        } else {
+          endQuiz();
+        }
+      } else {
+        alert("Inicie o quiz primeiro.");
+      }
+    });
+
+    endQuizBtn.addEventListener("click", () => {
+      if (quizContainer.style.display !== "none") endQuiz();
+      else alert("Quiz não iniciado.");
+    });
+
+    deleteThemeBtn.addEventListener("click", () => {
+      const theme = themeSelector.value;
+      if (pdfQuestionsByTheme.hasOwnProperty(theme)) {
+        if (confirm("Deseja excluir o tema '" + theme + "'?")) {
+          delete pdfQuestionsByTheme[theme];
+          saveQuestionsToStorage();
+          const newThemes = Object.keys(pdfQuestionsByTheme);
+          if (newThemes.length === 0) { usingPdf = false; updateThemeDropdown(["Geral"]); }
+          else { updateThemeDropdown(newThemes); }
+          alert("Tema '" + theme + "' excluído.");
+          preselectWantedTheme();
+        }
+      } else {
+        alert("Este tema não pode ser excluído.");
+      }
+    });
+
+    /* ====== Fluxo do Quiz ====== */
+    function endQuiz() {
+      quizContainer.style.display = "block";
+      let totalResolved = correctCount + wrongCount;
+      let percentage = totalResolved > 0 ? Math.round((correctCount / totalResolved) * 100) : 0;
+      questionContainer.innerHTML = "Quiz concluído!<br>" +
+                                    "Questões resolvidas: " + totalResolved + "<br>" +
+                                    "Acertos: " + correctCount + "<br>" +
+                                    "Erros: " + wrongCount + "<br>" +
+                                    "Porcentagem de acerto: " + percentage + "%";
+      feedbackContainer.textContent = "";
+      btnCerto.style.display = "none";
+      btnErrado.style.display = "none";
+      nextQuestionBtn.style.display = "none";
+    }
+
+    function startQuiz() {
+      currentQuestionIndex = 0;
+      correctCount = 0;
+      wrongCount = 0;
+      btnCerto.disabled = false;
+      btnErrado.disabled = false;
+      btnCerto.style.display = "inline-block";
+      btnErrado.style.display = "inline-block";
+      quizContainer.style.display = "block";
+      showQuestion();
+    }
+
+    function showQuestion() {
+      feedbackContainer.textContent = "";
+      nextQuestionBtn.style.display = "none";
+      if (currentQuestionIndex < questions.length) {
+        questionContainer.textContent = questions[currentQuestionIndex].question;
+      } else {
+        endQuiz();
+      }
+    }
+
+    function checkAnswer(userAnswer) {
+      const currentQuestion = questions[currentQuestionIndex];
+      if (userAnswer === currentQuestion.correct) {
+        feedbackContainer.textContent = "✅ Certo — " + currentQuestion.explanation;
+        correctCount++;
+      } else {
+        feedbackContainer.textContent = "❌ Errado — " + currentQuestion.explanation;
+        wrongCount++;
+      }
+      btnCerto.disabled = true;
+      btnErrado.disabled = true;
+      nextQuestionBtn.style.display = "inline-block";
+    }
+
+    btnCerto.addEventListener("click", () => { checkAnswer(true); });
+    btnErrado.addEventListener("click", () => { checkAnswer(false); });
+    nextQuestionBtn.addEventListener("click", () => {
+      currentQuestionIndex++;
+      btnCerto.disabled = false;
+      btnErrado.disabled = false;
+      if (currentQuestionIndex < questions.length) { showQuestion(); } else { endQuiz(); }
+    });
+
+    /* ====== Inicialização ====== */
+    loadStoredQuestions();     // monta dropdown com PDFs salvos (se houver) e pré-seleciona o TEMA vindo do app
+    preselectWantedTheme();    // garante a seleção também no primeiro carregamento
+    // Se quiser sempre iniciar automaticamente quando houver 'tema' na URL, descomente:
+    // if (wantedTheme && (usingPdf || defaultQuestionsByTheme[wantedTheme])) startFromCurrentSelection();
+  </script>
+</body>
+</html>

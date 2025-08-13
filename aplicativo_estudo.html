@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>App de Estudo — PDF integrado</title>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<style>
+  :root{--bg:#0f172a;--fg:#e5e7eb;--muted:#94a3b8;--card:#111827;--line:#1f2937;--brand:#10b981;--danger:#ef4444}
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(180deg,#0b1220,#0f172a);font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--fg)}
+  header{position:sticky;top:0;z-index:10;backdrop-filter:saturate(140%) blur(6px);background:#0b1220cc;border-bottom:1px solid var(--line)}
+  header .bar{display:flex;gap:12px;align-items:center;padding:10px 14px}
+  header h1{font-size:16px;margin:0;font-weight:700;white-space:nowrap}
+  .spacer{flex:1}
+  .upload{display:flex;align-items:center;gap:8px}
+  .upload input{padding:6px 10px;border-radius:10px;border:1px solid #2c364a;background:#0b1220;color:var(--fg)}
+  .upload button{padding:6px 10px;border-radius:10px;border:1px solid #2c364a;background:#0c1423;color:#e5e7eb;cursor:pointer}
+  #deleteBtn{padding:6px 10px;border-radius:10px;border:1px solid var(--danger);background:#1a0f12;color:#ffd9d9;cursor:pointer;margin-left:8px}
+  #deleteBtn:disabled{opacity:.5;cursor:not-allowed}
+
+  .container{max-width:1100px;margin:18px auto;padding:0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.25);margin-bottom:16px}
+  .card .hd{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;align-items:center}
+  .card .bd{padding:16px}
+  .muted{color:var(--muted)}
+
+  /* 4 colunas: Matéria | Tema | Iniciar | Quiz */
+  .controls{grid-template-columns: 1fr 1fr 180px 180px;}
+  select{width:100%;padding:10px 12px;border-radius:12px;border:1px solid #2c364a;background:#0b1220;color:var(--fg)}
+
+  /* estilo único dos botões Iniciar/Quiz */
+  .primary{
+    padding:8px 10px;
+    border-radius:9px;
+    border:1px solid #0fa968;
+    background:linear-gradient(150deg,#1bb869,#10b981);
+    color:#03200f;
+    cursor:pointer;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    font-size:12px;
+    font-weight:600;
+    line-height:1;
+    text-decoration:none; /* para <a> */
+  }
+  .controls .primary{ width:150px; }
+
+  .hidden{display:none!important}
+  .summary-text{font-size:18px;line-height:1.8;white-space:pre-wrap}
+
+  .infobtn{margin-left:8px;padding:2px 8px;border-radius:10px;border:1px solid #2c364a;background:#0c1423;color:#e5e7eb;font-size:12px;cursor:pointer}
+  dialog#infoDialog{border:1px solid #2c364a;border-radius:12px;background:#0f172a;color:#e5e7eb;max-width:520px;padding:16px}
+  #infoDialog h3{margin:0 0 8px;font-size:16px}
+  #infoDialog .actions{margin-top:12px;text-align:right}
+  #infoDialog button{padding:6px 10px;border-radius:8px;border:1px solid #2c364a;background:#0c1423;color:#e5e7eb;cursor:pointer}
+
+  .blank{display:inline-block;min-width:120px;min-height:38px;padding:6px 10px;margin:0 4px;border:2px dashed #334155;border-radius:10px;background:#0b1220;vertical-align:baseline}
+  .blank.filled{border-style:solid;border-color:#475569;background:#0e1627}
+  .phrase{font-size:18px;line-height:1.9}
+  .bank{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;border:1px dashed #2a3a58;border-radius:12px;padding:10px}
+  .token{padding:8px 12px;border-radius:999px;border:1px solid #293445;background:#0b1220;cursor:grab}
+  .token.dragging{opacity:.6}
+  .blank.ok{border-color:#10b981!important;background:#0b1f16!important}
+  .blank.err{border-color:#ef4444!important}
+  #doneMsg{font-size:14px;color:#10b981;margin:8px 0 0}
+
+  .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);z-index:50}
+  .dialog{width:min(520px,90vw);background:#0b1220;border:1px solid #2c364a;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+  .dialog .hd{padding:14px 16px;border-bottom:1px solid #233048;font-weight:700}
+  .dialog .bd{padding:16px}
+  .dialog .ft{padding:12px 16px;border-top:1px solid #233048;display:flex;gap:10px;justify-content:flex-end}
+  .btn{padding:10px 14px;border-radius:10px;border:1px solid #2c364a;background:#0c1423;color:#e5e7eb;cursor:pointer}
+  .btn.danger{border-color:var(--danger);color:#ffd9d9;background:#1a0f12}
+
+  /* ===== Destaques vindos do PDF (marcadores + auto títulos) ===== */
+  .hl{ font-weight:700; font-size:1.15em; padding:2px 6px; border-radius:6px; color:#0b1220; }
+  .hl-yellow{ background:#fde68a; }
+  .hl-green { background:#bbf7d0; color:#064e3b; }
+  .hl-red   { background:#fecaca; color:#7f1d1d; }
+  .hl-blue  { background:#bfdbfe; color:#1e3a8a; }
+  .hl-purple{ background:#e9d5ff; color:#581c87; }
+  .hl-orange{ background:#fed7aa; color:#7c2d12; }
+  .hl-big{ font-weight:700; font-size:1.2em; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>📚 App de Estudo — PDF integrado</h1>
+    <button id="deleteBtn" title="Excluir matéria (mostra confirmação)">Excluir</button>
+    <div class="spacer"></div>
+    <div class="upload">
+      <input id="fileInput" type="file" accept="application/pdf,application/json" multiple/>
+      <button id="loadBtn">Carregar</button>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+  <div id="orgCard" class="card">
+    <div class="hd"><strong>Organização</strong> <span class="muted">Escolha a matéria e depois o tema</span></div>
+    <div class="bd controls">
+      <label>
+        <div class="muted">Matéria</div>
+        <select id="subjectSelect"><option value="" disabled selected>— selecione —</option></select>
+      </label>
+      <label>
+        <div class="muted">Tema</div>
+        <select id="topicSelect" disabled><option value="" disabled selected>— selecione —</option></select>
+      </label>
+      <button id="startBtn" class="primary" disabled>Iniciar as atividades</button>
+      <a id="quizLink" class="primary" href="./quiz-questoes.html" title="Abrir o quiz de questões" role="button">Quiz de questões</a>
+    </div>
+  </div>
+
+  <div id="summaryCard" class="card">
+    <div class="hd"><strong>Resumo</strong></div>
+    <div class="bd"><div id="summary" class="summary-text muted">Selecione matéria e tema.</div></div>
+  </div>
+
+  <div id="activityView" class="card hidden">
+    <div class="hd" style="justify-content:space-between;align-items:center">
+      <strong>Atividades</strong>
+      <button id="backBtn" class="primary" style="background:transparent;border:1px solid #2c364a;color:#e5e7eb">◀ Voltar</button>
+    </div>
+    <div class="bd">
+      <div id="actNav" style="display:flex;gap:8px;align-items:center;margin:8px 0 12px;">
+        <button id="prevAct" class="token" style="cursor:pointer;color:#fff;border-color:#e5e7eb;">◀</button>
+        <span id="actIndicator" class="muted">Atividade 1/1</span>
+        <button id="nextAct" class="token" style="cursor:pointer;color:#fff;border-color:#e5e7eb;">▶</button>
+      </div>
+      <p id="prompt" class="muted" style="margin-top:0"></p>
+      <div id="phrase" class="phrase"></div>
+      <div id="doneMsg" style="display:none">✔ Atividade concluída! Você pode avançar.</div>
+      <h4 style="margin:18px 0 6px">Banco de palavras</h4>
+      <div id="bank" class="bank"></div>
+    </div>
+  </div>
+</div>
+
+<dialog id="infoDialog">
+  <h3 id="infoTitle"></h3>
+  <div id="infoContent"></div>
+  <div class="actions"><button id="closeInfo">Fechar</button></div>
+</dialog>
+
+<div id="confirmModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="dialog">
+    <div class="hd" id="confirmTitle">Excluir matéria</div>
+    <div class="bd">
+      <p class="muted" style="margin-top:0">Escolha a matéria que deseja excluir. Esta ação removerá todos os temas, resumos e atividades dessa matéria.</p>
+      <label class="muted">Matéria</label>
+      <select id="deleteSubjectSelect" style="width:100%;margin-top:6px;padding:10px 12px;border-radius:10px;border:1px solid #2c364a;background:#0b1220;color:#e5e7eb"></select>
+    </div>
+    <div class="ft">
+      <button id="cancelDelete" class="btn">Cancelar</button>
+      <button id="confirmDelete" class="btn danger">Excluir definitivamente</button>
+    </div>
+  </div>
+</div>
+
+<script>
+if (window.pdfjsLib){
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+
+/* ========= Estado & Persistência ========= */
+const STORAGE_KEY = 'materiasDBv1';
+const materias = loadDB();
+function saveDB(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(materias)); }catch(e){ console.warn('Falha ao salvar no localStorage', e); } }
+function loadDB(){
+  try{ const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : Object.create(null); }
+  catch(e){ console.warn('Falha ao carregar localStorage', e); return Object.create(null); }
+}
+
+/* ========= UI refs ========= */
+const fileInput = document.getElementById('fileInput');
+const loadBtn = document.getElementById('loadBtn');
+const subjectSelect = document.getElementById('subjectSelect');
+const topicSelect = document.getElementById('topicSelect');
+const startBtn = document.getElementById('startBtn');
+const summaryEl = document.getElementById('summary');
+const orgCard = document.getElementById('orgCard');
+const summaryCard = document.getElementById('summaryCard');
+const activityView = document.getElementById('activityView');
+const backBtn = document.getElementById('backBtn');
+const promptEl = document.getElementById('prompt');
+const phraseEl = document.getElementById('phrase');
+const bankEl = document.getElementById('bank');
+const prevAct = document.getElementById('prevAct');
+const nextAct = document.getElementById('nextAct');
+const actIndicator = document.getElementById('actIndicator');
+const deleteBtn = document.getElementById('deleteBtn');
+const confirmModal = document.getElementById('confirmModal');
+const deleteSubjectSelect = document.getElementById('deleteSubjectSelect');
+const cancelDelete = document.getElementById('cancelDelete');
+const confirmDelete = document.getElementById('confirmDelete');
+const infoDialog = document.getElementById('infoDialog');
+const infoTitle = document.getElementById('infoTitle');
+const infoContent = document.getElementById('infoContent');
+const closeInfo = document.getElementById('closeInfo');
+const quizLink = document.getElementById('quizLink');
+
+let currentPuzzles = [];
+let currentPuzzleIndex = 0;
+let dragged = null;
+
+/* ========= Abrir QUIZ já na matéria/tema selecionados ========= */
+quizLink.addEventListener('click', (ev)=>{
+  const materia = subjectSelect.value || '';
+  const tema = topicSelect.value || '';
+  if (!materia){
+    ev.preventDefault();
+    alert('Selecione uma Matéria antes de abrir o Quiz.');
+    return;
+  }
+  try {
+    localStorage.setItem('quizSelectedSubject', materia);
+    localStorage.setItem('quizSelectedTheme', tema);
+  } catch(e) {}
+  const url = new URL(quizLink.getAttribute('href'), location.href);
+  url.searchParams.set('materia', materia);
+  if (tema) url.searchParams.set('tema', tema);
+  ev.preventDefault();
+  location.href = url.toString();
+});
+
+/* ========= Inicialização ========= */
+atualizarMaterias();
+
+/* ========= Utilitários ========= */
+function shuffle(arr){
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/* ======== Helpers para destaques ======== */
+// Escapa HTML (segurança)
+function escapeHTML(str){
+  return String(str)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;')
+    .replace(/'/g,'&#39;');
+}
+
+// Faz replace apenas fora de tags HTML
+function replaceOutsideTags(html, pattern, replacer){
+  return html.split(/(<[^>]+>)/g).map(part=>{
+    return part.startsWith('<') ? part : part.replace(pattern, replacer);
+  }).join('');
+}
+
+// (Opcional) lista de palavras/frases para sempre destacar
+const HIGHLIGHT_WORDS = [
+  // Exemplo: ative/edite como quiser:
+  // { w: 'Administração Direta',  cls: 'hl hl-yellow hl-big' },
+  // { w: 'Administração Indireta',cls: 'hl hl-yellow' },
+  // { w: 'Descentralização Administrativa', cls: 'hl hl-yellow' },
+];
+
+// Aplica lista de palavras em HTML já convertido
+function applyKeywordHighlights(html){
+  let out = html;
+  for (const item of HIGHLIGHT_WORDS){
+    const w = (item.w||'').trim();
+    if(!w) continue;
+    const rx = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'gi');
+    out = replaceOutsideTags(out, rx, (m)=>`<span class="${item.cls||'hl hl-yellow'}">${m}</span>`);
+  }
+  return out;
+}
+
+// Conversor dos marcadores vindos do PDF
+function renderMarked(raw){
+  if (!raw) return '';
+  let html = escapeHTML(String(raw));
+  // {{texto}} -> só maior
+  html = html.replace(/\{\{(.+?)\}\}/g, (_m, inner) => `<span class="hl-big">${inner}</span>`);
+  // [[cor|texto]] -> com cor
+  html = html.replace(/\[\[\s*(amarelo|verde|vermelho|azul|roxo|laranja)\s*\|\s*(.+?)\s*\]\]/gi,
+    (_m, color, inner) => {
+      const map = { amarelo:'hl-yellow', verde:'hl-green', vermelho:'hl-red', azul:'hl-blue', roxo:'hl-purple', laranja:'hl-orange' };
+      const cls = map[color.toLowerCase()] || 'hl-yellow';
+      return `<span class="hl ${cls}">${inner}</span>`;
+    });
+  // [[texto]] -> amarelo
+  html = html.replace(/\[\[(.+?)\]\]/g, (_m, inner) => `<span class="hl hl-yellow">${inner}</span>`);
+  return html;
+}
+
+/* ========= Carregar arquivo ========= */
+loadBtn.addEventListener('click', async () => {
+  const files = [...(fileInput.files || [])];
+  if (!files.length) { alert('Selecione um ou mais PDFs (ou JSON).'); return; }
+
+  let okPDF = 0, okJSON = 0;
+  const erros = [];
+
+  // processa em SEQUÊNCIA (economiza memória)
+  for (const f of files) {
+    try {
+      const name = f.name.toLowerCase();
+      if (f.type === 'application/pdf' || name.endsWith('.pdf')) {
+        const text = await extractTextFromPdf(f);
+        processPDFText2(text);
+        okPDF++;
+      } else if (f.type === 'application/json' || name.endsWith('.json')) {
+        const data = JSON.parse(await f.text());
+        addFromJson(data);
+        okJSON++;
+      } else {
+        // ignora tipos desconhecidos
+      }
+    } catch (e) {
+      erros.push(`${f.name}: ${e.message}`);
+    }
+  }
+
+  atualizarMaterias();
+
+  let msg = [];
+  if (okPDF)  msg.push(`${okPDF} PDF(s)`);
+  if (okJSON) msg.push(`${okJSON} JSON(s)`);
+  if (!msg.length) msg.push('nenhum arquivo válido');
+
+  if (erros.length) {
+    alert(`Processados: ${msg.join(' + ')}.\nFalhas:\n- ${erros.join('\n- ')}`);
+  } else {
+    alert(`Arquivos processados: ${msg.join(' + ')}.`);
+  }
+});
+
+function atualizarMaterias(){
+  const lista = Object.keys(materias).sort();
+  subjectSelect.innerHTML = '<option value="" disabled selected>— selecione —</option>' + lista.map(m=>`<option value="${m}">${m}</option>`).join('');
+  topicSelect.innerHTML = '<option value="" disabled selected>— selecione —</option>';
+  topicSelect.disabled = true;
+  startBtn.disabled = true;
+  summaryEl.textContent = 'Selecione matéria e tema.';
+  activityView.classList.add('hidden');
+  orgCard.classList.remove('hidden');
+  summaryCard.classList.remove('hidden');
+
+  deleteSubjectSelect.innerHTML = lista.length
+    ? lista.map(m=>`<option value="${m}">${m}</option>`).join('')
+    : '<option value="" disabled>Nenhuma matéria salva</option>';
+
+  deleteBtn.disabled = !lista.length;
+}
+
+subjectSelect.addEventListener('change', ()=>{
+  const m = subjectSelect.value;
+  const temas = Object.keys(materias[m]||{}).sort();
+  topicSelect.innerHTML = '<option value="" disabled selected>— selecione —</option>' + temas.map(t=>`<option value="${t}">${t}</option>`).join('');
+  topicSelect.disabled = temas.length===0;
+  startBtn.disabled = true;
+  summaryEl.textContent = 'Selecione matéria e tema.';
+  activityView.classList.add('hidden');
+
+  const opt = [...deleteSubjectSelect.options].find(o=>o.value===m);
+  if (opt) deleteSubjectSelect.value = m;
+});
+
+topicSelect.addEventListener('change', ()=>{
+  const m = subjectSelect.value, t = topicSelect.value;
+  if(!m||!t){ startBtn.disabled = true; return; }
+  const node = materias[m][t];
+  renderResumoEstruturado(node?.resumo || '—');
+  startBtn.disabled = false;
+});
+
+/* ========= Tela de atividades ========= */
+startBtn.addEventListener('click', ()=>{
+  const m = subjectSelect.value, t = topicSelect.value;
+  if(!m||!t) return;
+  const node = materias[m][t];
+  const arr = (node && Array.isArray(node.puzzles) && node.puzzles.length)
+    ? node.puzzles
+    : (node && node.puzzle ? [node.puzzle] : []);
+  if(!arr.length){ alert('Tema sem atividades.'); return; }
+
+  currentPuzzles = shuffle(arr);
+  currentPuzzleIndex = 0;
+  renderPuzzle(currentPuzzles[currentPuzzleIndex]);
+  updateActIndicator();
+
+  orgCard.classList.add('hidden');
+  summaryCard.classList.add('hidden');
+  activityView.classList.remove('hidden');
+  activityView.scrollIntoView({behavior:'smooth'});
+});
+
+backBtn.addEventListener('click', ()=>{
+  activityView.classList.add('hidden');
+  orgCard.classList.remove('hidden');
+  summaryCard.classList.remove('hidden');
+});
+
+/* ========= Render & Validação ========= */
+function renderPuzzle(p){
+  const done = document.getElementById('doneMsg');
+  promptEl.textContent = p.enunciado || '';
+  phraseEl.innerHTML = '';
+  bankEl.innerHTML = '';
+
+  const parts = parseTemplate(p.template || '');
+  parts.forEach(seg=>{
+    if(typeof seg === 'string'){
+      phraseEl.appendChild(document.createTextNode(seg));
+    } else {
+      const slot = document.createElement('span');
+      slot.className='blank';
+      slot.dataset.idx = seg.i;
+      slot.dataset.val = '';
+      slot.addEventListener('dragover', e=>e.preventDefault());
+      slot.addEventListener('drop', e => {
+  e.preventDefault();
+  if (!dragged) return;
+
+  // se já havia algo na lacuna, devolve ao banco
+  const prev = slot.dataset.val;
+  if (prev) {
+    const token = document.createElement('div');
+    token.className = 'token';
+    token.textContent = prev;
+    token.draggable = true;
+    token.addEventListener('dragstart', ()=>{ dragged = token; token.classList.add('dragging'); });
+    token.addEventListener('dragend',  ()=>{ dragged = null; token.classList.remove('dragging'); });
+    bankEl.appendChild(token);
+  }
+
+  // coloca a nova palavra na lacuna
+  slot.textContent = dragged.textContent;
+  slot.dataset.val = dragged.textContent;
+  slot.classList.add('filled');
+
+  // remove o token arrastado do banco
+  dragged.remove();
+
+  // limpa marcações e revalida
+  slot.classList.remove('ok','err');
+  updateSolvedState(p);
+});
+
+      slot.addEventListener('click', ()=>{
+        if(slot.dataset.val){
+          const token = document.createElement('div');
+          token.className='token';
+          token.textContent = slot.dataset.val;
+          token.draggable = true;
+          token.addEventListener('dragstart', ()=>{ dragged = token; token.classList.add('dragging'); });
+          token.addEventListener('dragend', ()=>{ dragged=null; token.classList.remove('dragging'); });
+          bankEl.appendChild(token);
+        }
+        slot.textContent=''; slot.dataset.val=''; slot.classList.remove('filled','ok','err');
+        updateSolvedState(p);
+      });
+      phraseEl.appendChild(slot);
+    }
+  });
+
+  const shuffled = shuffle(p.opcoes || []);
+  shuffled.forEach(w=>{
+    const token = document.createElement('div');
+    token.className='token';
+    token.textContent=w;
+    token.draggable=true;
+    token.addEventListener('dragstart', ()=>{ dragged = token; token.classList.add('dragging'); });
+    token.addEventListener('dragend', ()=>{ dragged=null; token.classList.remove('dragging'); });
+    bankEl.appendChild(token);
+  });
+
+  if (done){ done.style.display = 'none'; }
+  if (nextAct) nextAct.disabled = true;
+
+  updateSolvedState(p);
+}
+
+/* ===== ordem livre (enumeração) ===== */
+function isSepSegment(s){
+  const t = String(s||'').toLowerCase()
+    .replace(/[.\u2013\u2014\-]/g,' ')
+    .replace(/\s+/g,' ')
+    .trim();
+  if (!t) return true;
+  return t === 'e' || t === 'ou' || t === 'e/ou' || t === ',' || t === ';' || t === ':';
+}
+function isOrderFree(p){
+  const parts = parseTemplate(p.template||'');
+  const pos = [];
+  for (let i=0;i<parts.length;i++){ if (typeof parts[i] !== 'string') pos.push(i); }
+  if (pos.length <= 1) return false;
+  for (let k=0;k<pos.length-1;k++){
+    const after = parts[pos[k]+1];
+    if (typeof after !== 'string') return false;
+    if (!isSepSegment(after)) return false;
+  }
+  return true;
+}
+
+/* ===== normalização e comparação ===== */
+function normVal(x){ return String(x||'').trim().toLowerCase(); }
+function multisetEqual(arrA, arrB){
+  if (arrA.length !== arrB.length) return false;
+  const map = new Map();
+  for (const v of arrA){ const k = normVal(v); map.set(k, (map.get(k)||0)+1); }
+  for (const v of arrB){
+    const k = normVal(v);
+    const n = map.get(k);
+    if (!n) return false;
+    if (n === 1) map.delete(k); else map.set(k, n-1);
+  }
+  return map.size === 0;
+}
+
+function updateSolvedState(p){
+  const blanks = [...phraseEl.querySelectorAll('.blank')];
+  blanks.forEach(b=>b.classList.remove('ok','err'));
+
+  const allFilled = blanks.every(b => b.dataset.val && b.dataset.val.length);
+  if(!allFilled){
+    if (nextAct) nextAct.disabled = true;
+    const done = document.getElementById('doneMsg'); if (done) done.style.display='none';
+    return;
+  }
+
+  const byOrder = blanks.map(b => ({pos: Number(b.dataset.idx), val: b.dataset.val})).sort((a,b)=>a.pos-b.pos);
+  const given = byOrder.map(x => x.val);
+  const expected = (p.respostas||[]);
+
+  const orderFree = isOrderFree(p);
+
+  let correct = false;
+  if (orderFree){
+    correct = multisetEqual(given, expected);
+  } else {
+    const g = given.map(normVal);
+    const e = expected.map(normVal);
+    correct = (g.length === e.length) && g.every((v,i)=> v === e[i]);
+  }
+
+  if (correct){
+    blanks.forEach(b => b.classList.add('ok'));
+  } else {
+    blanks.forEach(b => b.classList.add('err'));
+  }
+
+  if (nextAct) nextAct.disabled = !correct;
+  const done = document.getElementById('doneMsg');
+  if (done) done.style.display = correct ? 'block' : 'none';
+}
+
+if (nextAct){
+  nextAct.addEventListener('click', (e)=>{
+    if (nextAct.disabled){
+      e.preventDefault();
+      alert('Conclua corretamente todas as lacunas para avançar.');
+      return;
+    }
+    if(currentPuzzleIndex < currentPuzzles.length-1){
+      currentPuzzleIndex++;
+      renderPuzzle(currentPuzzles[currentPuzzleIndex]);
+      updateActIndicator();
+    }
+  });
+}
+if (prevAct){
+  prevAct.addEventListener('click', ()=>{
+    if(currentPuzzleIndex>0){
+      currentPuzzleIndex--;
+      renderPuzzle(currentPuzzles[currentPuzzleIndex]);
+      updateActIndicator();
+    }
+  });
+}
+function updateActIndicator(){
+  if(!actIndicator) return;
+  const total = currentPuzzles.length || 1;
+  actIndicator.textContent = `Atividade ${Math.min(currentPuzzleIndex+1,total)}/${total}`;
+  if(prevAct) prevAct.disabled = currentPuzzleIndex<=0;
+  if(nextAct) nextAct.disabled = true;
+}
+
+/* ========= Parsing PDF / JSON ========= */
+function processPDFText2(text){
+  let norm = text.replace(/\r/g, '').trim();
+
+  const LABELS = ['Matéria','Materia','Tema','Resumo','Atividades','Enunciado','Template','Opções','Opcoes','Palavras','Respostas','Resposta'];
+  const labelRegex = new RegExp(`\\s+(?=(?:${LABELS.join('|')})\\s*[:（:]?)`, 'gi');
+  norm = norm.replace(labelRegex, '\n').replace(/[：]/g, ':');
+
+  let materia = '', tema = '';
+  const lines = norm.split(/\n+/).map(l=>l.trim()).filter(Boolean);
+  const withParens = lines.find(l => /\(.+\)/.test(l));
+  if (withParens){
+    const m = withParens.match(/^(.+?)\s*\((.+?)\)$/);
+    if (m){ materia = m[1].trim(); tema = m[2].trim(); }
+  }
+  if (!materia){
+    const any = norm.match(/(^|\n)\s*([^\n]+?)\s*\(([^\)]+)\)/);
+    if (any){ materia = any[2].trim(); tema = any[3].trim(); }
+  }
+  if (!materia){ const m2 = norm.match(/Mat[eé]ria\s*:\s*([^\n]+)/i); if (m2) materia = m2[1].trim(); }
+  if (!tema){ const t2 = norm.match(/Tema\s*:\s*([^\n]+)/i); if (t2) tema = t2[1].trim(); }
+  if (!materia) materia = 'Conteúdo';
+  if (!tema) tema = 'Geral';
+
+  let resumo = '';
+  const r1 = norm.match(/Resumo\((.*?)\)/is);
+  if (r1) resumo = r1[1].trim();
+  else {
+    const r2 = norm.match(/Resumo\s*:\s*([\s\S]*?)(?=\n\s*Atividades\s*:|$)/i);
+    if (r2) resumo = r2[1].trim();
+  }
+
+  let puzzles = [];
+  const paren = [...norm.matchAll(/Atividade\((.*?)\)[\s\S]*?Template\((.*?)\)[\s\S]*?(?:(?:Opç(?:ões|oes)|Opcoes|Palavras)\((.*?)\))[\s\S]*?Respostas?\((.*?)\)/gis)];
+  if (paren.length){
+    puzzles = paren.map(m => ({
+      enunciado: (m[1]||'').trim(),
+      template:  (m[2]||'').trim(),
+      opcoes:    (m[3]||'').split(/[,\n;]+/).map(s=>s.trim()).filter(Boolean),
+      respostas: (m[4]||'').split(/[,\n;]+/).map(s=>s.trim()).filter(Boolean),
+    }));
+  } else {
+    const actMatch = norm.match(/Atividades\s*:\s*([\s\S]*)$/i);
+    if (!actMatch) { alert('Bloco "Atividades:" não encontrado.'); return; }
+    const act = actMatch[1];
+
+    const re2 = /^(Enunciado|Template|Opç(?:ões|oes)|Opcoes|Palavras|Respostas?)\s*(\d+)?\s*:\s*([\s\S]*?)(?=^\s*(?:Enunciado|Template|Opç(?:ões|oes)|Opcoes|Palavras|Respostas?)\s*(?:\d+)?\s*:\s*|\s*$)/gmi;
+    const map = Object.create(null);
+    let m;
+    while ((m = re2.exec(act))) {
+      const label = m[1].toLowerCase();
+      const idx = m[2] ? Number(m[2]) : 1;
+      const val = (m[3]||'').trim();
+      if (!map[idx]) map[idx] = { enunciado:'', template:'', opcoes:[], respostas:[] };
+
+      if (label.startsWith('enunciado')) map[idx].enunciado = val;
+      else if (label.startsWith('template')) map[idx].template = val;
+      else if (/(opç|opcoes|palavras)/.test(label)) map[idx].opcoes = val.split(/[,\n;]+/).map(s=>s.trim()).filter(Boolean);
+      else if (label.startsWith('respostas')) map[idx].respostas = val.split(/[,\n;]+/).map(s=>s.trim()).filter(Boolean);
+    }
+    puzzles = Object.keys(map).sort((a,b)=>a-b).map(k=>map[k]).filter(p => p.template && p.opcoes.length);
+  }
+
+  if (!puzzles.length){ alert('Atividades não encontradas.'); return; }
+
+  if (!materias[materia]) materias[materia] = {};
+  materias[materia][tema] = { resumo, puzzles, puzzle: puzzles[0] };
+  saveDB();
+  atualizarMaterias();
+}
+
+async function extractTextFromPdf(file){
+  if(!window.pdfjsLib) throw new Error('PDF.js não disponível.');
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  let text = '';
+  for(let i=1;i<=pdf.numPages;i++){
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const strings = content.items.map(it => it.str);
+    text += strings.join(' ') + '\n';
+  }
+  return text;
+}
+
+function addFromJson(obj){
+  const materia = obj.materia || obj.subject || obj.nome;
+  if(!materia) throw new Error('Campo "materia" ausente');
+  if(!materias[materia]) materias[materia] = Object.create(null);
+  if(Array.isArray(obj.temas)){
+    obj.temas.forEach(t=>{
+      validatePuzzle(t.puzzle);
+      materias[materia][t.nome] = { resumo: t.resumo||'', puzzles: t.puzzles||[t.puzzle], puzzle: t.puzzle };
+    });
+  } else {
+    validatePuzzle(obj.puzzle);
+    const tema = obj.tema || 'Geral';
+    materias[materia][tema] = { resumo: obj.resumo||'', puzzles: obj.puzzles||[obj.puzzle], puzzle: obj.puzzle };
+  }
+  saveDB();
+}
+
+function validatePuzzle(p){ if(!p) throw new Error('puzzle ausente'); ['template','opcoes','respostas'].forEach(k=>{ if(!(k in p)) throw new Error('puzzle sem '+k); }); }
+function parseTemplate(t){
+  const re = /\{(\d+)\}/g, out=[]; let last=0, m;
+  while((m=re.exec(t))){ if(m.index>last) out.push(t.slice(last,m.index)); out.push({i:Number(m[1])}); last=m.index+m[0].length; }
+  if(last<t.length) out.push(t.slice(last));
+  return out;
+}
+
+/* ====== RESUMO ====== */
+function preprocessResumo(raw){
+  if (!raw) return '';
+  let text = String(raw)
+    .replace(/\u2013|\u2014/g, '-')          
+    .replace(/\s*-\s*info\s*:/gi, ' --info:')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{2,}/g, '\n');
+  text = text.replace(/([^\n])(\s*)(\d{1,2}\.\s)(?=\S)/g, (_, a, sp, num) => a + '\n' + num);
+  text = text.replace(/(^|\n)(\d{1,2}\.\s)/g, '\n$2');
+  return text.trim();
+}
+function blocksFromResumo(raw){
+  const norm = preprocessResumo(raw);
+  const parts = norm.split(/\n(?=\d{1,2}\.\s)/).map(s => s.trim()).filter(Boolean);
+  const blocks = parts.map(p => {
+    let titulo = p, info = '';
+    const idx = p.toLowerCase().indexOf('--info:');
+    if (idx !== -1){
+      titulo = p.slice(0, idx).trim();
+      info   = p.slice(idx + 7).trim();
+    }
+    titulo = titulo.replace(/\s*\n\s*/g, ' ').replace(/\s{2,}/g, ' ').replace(/\s*;\s*$/,'').trim();
+    info   = info.replace(/\s*\n\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    if (info && !/[.;]$/.test(info)) info += ';';
+    return { titulo, info: info || null };
+  });
+  return blocks.filter(b => /\d{1,2}\.\s+/.test(b.titulo));
+}
+function cleanTitle(s){ return String(s||'').replace(/^\s*[-•]\s*/,'').replace(/\s{2,}/g,' ').replace(/\s*;\s*$/,'').trim(); }
+
+function renderResumoEstruturado(raw){
+  const container = summaryEl;
+  container.classList.remove('muted');
+  container.innerHTML = '';
+
+  const blocks = blocksFromResumo(raw);
+  if (!blocks.length){
+    container.textContent = '—';
+    return;
+  }
+
+  blocks.forEach(b => {
+    const p = document.createElement('p');
+    p.style.margin = '0 0 10px';
+
+    const title = cleanTitle(b.titulo);
+    const span = document.createElement('span');
+
+    // Detecta "número + título — resto" e destaca a parte do título
+    const m = title.match(/^(\d+\.\s*)?(.+?)\s*[—-]\s*(.*)$/);
+    let titleHTML;
+    if (m){
+      const numero = m[1] ? escapeHTML(m[1]) : '';
+      const cabeca = escapeHTML(m[2]);
+      const resto  = m[3];
+      titleHTML = `${numero}<span class="hl hl-yellow hl-big">${cabeca}</span> — ${renderMarked(resto)}`;
+    } else {
+      titleHTML = renderMarked(title);
+    }
+    // Palavras-chave opcionais
+    titleHTML = applyKeywordHighlights(titleHTML);
+
+    span.innerHTML = titleHTML;
+    p.appendChild(span);
+
+    if (b.info){
+      const btn = document.createElement('button');
+      btn.className = 'infobtn';
+      btn.type = 'button';
+      btn.textContent = 'expandir';
+      btn.addEventListener('click', ()=>{
+        infoTitle.textContent = cleanTitle(title);
+        infoContent.innerHTML = applyKeywordHighlights( renderMarked(b.info || '') );
+        infoDialog.showModal();
+      });
+      p.appendChild(btn);
+    }
+    container.appendChild(p);
+  });
+}
+closeInfo.onclick = ()=> infoDialog.close();
+infoDialog.addEventListener('click', (e)=>{
+  const rect = infoDialog.getBoundingClientRect();
+  const inside = e.clientX>=rect.left && e.clientX<=rect.right && e.clientY>=rect.top && e.clientY<=rect.bottom;
+  if(!inside) infoDialog.close();
+});
+
+/* ========= Excluir matéria ========= */
+deleteBtn.addEventListener('click', ()=>{
+  const lista = Object.keys(materias).sort();
+  deleteSubjectSelect.innerHTML = lista.length
+    ? lista.map(m=>`<option value="${m}">${m}</option>`).join('')
+    : '<option value="" disabled>Nenhuma matéria salva</option>';
+  if (subjectSelect.value && lista.includes(subjectSelect.value)) deleteSubjectSelect.value = subjectSelect.value;
+  confirmModal.classList.remove('hidden');
+});
+cancelDelete.addEventListener('click', ()=> confirmModal.classList.add('hidden'));
+confirmDelete.addEventListener('click', ()=>{
+  const m = deleteSubjectSelect.value;
+  if (!m || !materias[m]) { confirmModal.classList.add('hidden'); return; }
+  if (!confirm(`Tem certeza que deseja excluir a matéria "${m}" e todos os seus temas? Esta ação é irreversível.`)) return;
+  delete materias[m];
+  saveDB();
+  confirmModal.classList.add('hidden');
+  if (subjectSelect.value === m){
+    subjectSelect.value = '';
+    topicSelect.innerHTML = '<option value="" disabled selected>— selecione —</option>';
+    topicSelect.disabled = true;
+    startBtn.disabled = true;
+    summaryEl.textContent = 'Selecione matéria e tema.';
+  }
+  atualizarMaterias();
+  alert(`Matéria "${m}" excluída com sucesso.`);
+});
+</script>
+</body>
+</html>
